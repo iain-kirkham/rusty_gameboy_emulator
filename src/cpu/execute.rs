@@ -10,6 +10,22 @@ use crate::instructions::{
 };
 use crate::register::Register16;
 
+enum ArithmeticOp {
+    Add,
+    Adc,
+    Sub,
+    Sbc,
+    And,
+    Or,
+    Xor,
+    Cp,
+}
+
+enum IncDecOp {
+    Inc,
+    Dec,
+}
+
 impl CPU {
     /// Execute a decoded instruction and return (next_pc, cycles_in_tstates).
     ///
@@ -17,56 +33,6 @@ impl CPU {
     /// step timers/PPU/DMA appropriately. These values are the T-states for
     /// the instruction.
     pub(super) fn execute(&mut self, instruction: Instruction) -> (u16, u16) {
-        match instruction {
-            Instruction::NOP
-            | Instruction::STOP
-            | Instruction::HALT
-            | Instruction::DI
-            | Instruction::EI => self.execute_core_control(instruction),
-            Instruction::ADD(_)
-            | Instruction::ADC(_)
-            | Instruction::SUB(_)
-            | Instruction::SBC(_)
-            | Instruction::AND(_)
-            | Instruction::OR(_)
-            | Instruction::XOR(_)
-            | Instruction::CP(_) => self.execute_arithmetic_instruction(instruction),
-            Instruction::INC(_) | Instruction::DEC(_) => self.execute_inc_dec_instruction(instruction),
-            Instruction::JP(_)
-            | Instruction::JR(_)
-            | Instruction::CALL(_)
-            | Instruction::RET(_)
-            | Instruction::RETI
-            | Instruction::RST(_)
-            | Instruction::JP_HL => self.execute_control_flow_instruction(instruction),
-            Instruction::LD(_) => self.execute_load_instruction(instruction),
-            Instruction::PUSH(_) | Instruction::POP(_) => self.execute_stack_instruction(instruction),
-            Instruction::RLCA
-            | Instruction::RRCA
-            | Instruction::RLA
-            | Instruction::RRA
-            | Instruction::DAA
-            | Instruction::CPL
-            | Instruction::SCF
-            | Instruction::CCF
-            | Instruction::ADDHL(_)
-            | Instruction::ADDSP
-            | Instruction::LDHLSP => self.execute_misc_instruction(instruction),
-            Instruction::RLC(_)
-            | Instruction::RRC(_)
-            | Instruction::RL(_)
-            | Instruction::RR(_)
-            | Instruction::SLA(_)
-            | Instruction::SRA(_)
-            | Instruction::SWAP(_)
-            | Instruction::SRL(_)
-            | Instruction::BIT(_, _)
-            | Instruction::RES(_, _)
-            | Instruction::SET(_, _) => self.execute_prefixed_instruction(instruction),
-        }
-    }
-
-    fn execute_core_control(&mut self, instruction: Instruction) -> (u16, u16) {
         match instruction {
             Instruction::NOP => self.instruction_result(1, 4),
             Instruction::STOP => {
@@ -90,135 +56,19 @@ impl CPU {
                 self.ei_pending = true;
                 self.instruction_result(1, 4)
             }
-            _ => unreachable!("execute_core_control called with non-control instruction"),
-        }
-    }
 
-    fn execute_arithmetic_instruction(&mut self, instruction: Instruction) -> (u16, u16) {
-        enum ArithmeticOp {
-            Add,
-            Adc,
-            Sub,
-            Sbc,
-            And,
-            Or,
-            Xor,
-            Cp,
-        }
+            Instruction::ADD(target) => self.execute_arithmetic(target, ArithmeticOp::Add),
+            Instruction::ADC(target) => self.execute_arithmetic(target, ArithmeticOp::Adc),
+            Instruction::SUB(target) => self.execute_arithmetic(target, ArithmeticOp::Sub),
+            Instruction::SBC(target) => self.execute_arithmetic(target, ArithmeticOp::Sbc),
+            Instruction::AND(target) => self.execute_arithmetic(target, ArithmeticOp::And),
+            Instruction::OR(target) => self.execute_arithmetic(target, ArithmeticOp::Or),
+            Instruction::XOR(target) => self.execute_arithmetic(target, ArithmeticOp::Xor),
+            Instruction::CP(target) => self.execute_arithmetic(target, ArithmeticOp::Cp),
 
-        let (target, op) = match instruction {
-            Instruction::ADD(target) => (target, ArithmeticOp::Add),
-            Instruction::ADC(target) => (target, ArithmeticOp::Adc),
-            Instruction::SUB(target) => (target, ArithmeticOp::Sub),
-            Instruction::SBC(target) => (target, ArithmeticOp::Sbc),
-            Instruction::AND(target) => (target, ArithmeticOp::And),
-            Instruction::OR(target) => (target, ArithmeticOp::Or),
-            Instruction::XOR(target) => (target, ArithmeticOp::Xor),
-            Instruction::CP(target) => (target, ArithmeticOp::Cp),
-            _ => unreachable!("execute_arithmetic_instruction called with non-arithmetic instruction"),
-        };
+            Instruction::INC(target) => self.execute_inc_dec(target, IncDecOp::Inc),
+            Instruction::DEC(target) => self.execute_inc_dec(target, IncDecOp::Dec),
 
-        let value = self.get_arithmetic_target(target);
-
-        match op {
-            ArithmeticOp::Add => self.registers.a = self.add(value),
-            ArithmeticOp::Adc => self.registers.a = self.adc(value),
-            ArithmeticOp::Sub => self.registers.a = self.sub(value),
-            ArithmeticOp::Sbc => self.registers.a = self.sbc(value),
-            ArithmeticOp::And => self.registers.a = self.and(value),
-            ArithmeticOp::Or => self.registers.a = self.or(value),
-            ArithmeticOp::Xor => self.registers.a = self.xor(value),
-            ArithmeticOp::Cp => {
-                self.cp(value);
-            }
-        }
-
-        let (pc_inc, cycles) = Self::arithmetic_timing(target);
-        self.instruction_result(pc_inc, cycles)
-    }
-
-    fn arithmetic_timing(target: ArithmeticTarget) -> (u16, u16) {
-        match target {
-            ArithmeticTarget::D8 => (2, 8),
-            ArithmeticTarget::HLI => (1, 8),
-            _ => (1, 4),
-        }
-    }
-
-    fn instruction_result(&self, pc_increment: u16, cycles: u16) -> (u16, u16) {
-        (self.registers.pc.wrapping_add(pc_increment), cycles)
-    }
-
-    fn absolute_result(next_pc: u16, cycles: u16) -> (u16, u16) {
-        (next_pc, cycles)
-    }
-
-    fn branch_cycles(taken: bool, taken_cycles: u16, not_taken_cycles: u16) -> u16 {
-        if taken {
-            taken_cycles
-        } else {
-            not_taken_cycles
-        }
-    }
-
-    fn compute_sp_plus_offset(sp: u16, offset: i8) -> (u16, bool, bool) {
-        let result = fh::add_sp_signed(sp, offset);
-        let half_carry = fh::half_carry_add_sp(sp, offset);
-        let carry = fh::carry_add_sp(sp, offset);
-        (result, half_carry, carry)
-    }
-
-    fn prefixed_result_for_target(&self, target: &PrefixTarget, memory_cycles: u16) -> (u16, u16) {
-        match target.to_register8() {
-            Some(_) => self.instruction_result(2, 8),
-            None => self.instruction_result(2, memory_cycles),
-        }
-    }
-
-    fn execute_inc_dec_instruction(&mut self, instruction: Instruction) -> (u16, u16) {
-        enum IncDecOp {
-            Inc,
-            Dec,
-        }
-
-        let (target, op) = match instruction {
-            Instruction::INC(target) => (target, IncDecOp::Inc),
-            Instruction::DEC(target) => (target, IncDecOp::Dec),
-            _ => unreachable!("execute_inc_dec_instruction called with non INC/DEC instruction"),
-        };
-
-        match target {
-            IncDecTarget::Reg8(reg) => {
-                let value = self.registers.read_8bit(reg);
-                let new_value = match op {
-                    IncDecOp::Inc => self.inc_8bit(value),
-                    IncDecOp::Dec => self.dec_8bit(value),
-                };
-                self.registers.write_8bit(reg, new_value);
-                self.instruction_result(1, 4)
-            }
-            IncDecTarget::Reg16(reg) => {
-                match op {
-                    IncDecOp::Inc => self.inc_16bit(reg),
-                    IncDecOp::Dec => self.dec_16bit(reg),
-                }
-                self.instruction_result(1, 8)
-            }
-            IncDecTarget::HLI => {
-                let address = self.registers.get_hl();
-                let value = self.bus.read_byte(address);
-                let new_value = match op {
-                    IncDecOp::Inc => self.inc_8bit(value),
-                    IncDecOp::Dec => self.dec_8bit(value),
-                };
-                self.bus.write_byte(address, new_value);
-                self.instruction_result(1, 12)
-            }
-        }
-    }
-
-    fn execute_control_flow_instruction(&mut self, instruction: Instruction) -> (u16, u16) {
-        match instruction {
             Instruction::JP(test) => {
                 let should = self.should_jump(&test);
                 let next_pc = self.jump(should);
@@ -256,12 +106,7 @@ impl CPU {
                 Self::absolute_result(vec as u16, 16)
             }
             Instruction::JP_HL => Self::absolute_result(self.registers.get_hl(), 4),
-            _ => unreachable!("execute_control_flow_instruction called with non-control-flow instruction"),
-        }
-    }
 
-    fn execute_load_instruction(&mut self, instruction: Instruction) -> (u16, u16) {
-        match instruction {
             Instruction::LD(load_type) => match load_type {
                 LoadType::Byte(target, source) => {
                     let source_value = self.read_byte_source(source);
@@ -297,12 +142,7 @@ impl CPU {
                     self.instruction_result(length, cycles)
                 }
             },
-            _ => unreachable!("execute_load_instruction called with non-LD instruction"),
-        }
-    }
 
-    fn execute_stack_instruction(&mut self, instruction: Instruction) -> (u16, u16) {
-        match instruction {
             Instruction::PUSH(target) => {
                 let value = self.read_stack_target(target);
                 self.push(value);
@@ -313,12 +153,7 @@ impl CPU {
                 self.write_stack_target(target, result);
                 self.instruction_result(1, 12)
             }
-            _ => unreachable!("execute_stack_instruction called with non-stack instruction"),
-        }
-    }
 
-    fn execute_misc_instruction(&mut self, instruction: Instruction) -> (u16, u16) {
-        match instruction {
             Instruction::RLCA => {
                 let (result, carry) = fh::rotate_left_circular(self.registers.a);
                 self.registers.a = result;
@@ -427,12 +262,7 @@ impl CPU {
                 self.registers.set_hl(result);
                 self.instruction_result(2, 12)
             }
-            _ => unreachable!("execute_misc_instruction called with unsupported instruction"),
-        }
-    }
 
-    fn execute_prefixed_instruction(&mut self, instruction: Instruction) -> (u16, u16) {
-        match instruction {
             Instruction::RLC(target) => {
                 let value = self.read_prefix_target(target);
                 let (result, carry) = fh::rotate_left_circular(value);
@@ -492,7 +322,95 @@ impl CPU {
             Instruction::BIT(bit, target) => self.execute_prefixed_bit(bit, target),
             Instruction::RES(bit, target) => self.execute_prefixed_res_set(bit, target, false),
             Instruction::SET(bit, target) => self.execute_prefixed_res_set(bit, target, true),
-            _ => unreachable!("execute_prefixed_instruction called with non-prefixed instruction"),
+        }
+    }
+
+    fn execute_arithmetic(&mut self, target: ArithmeticTarget, op: ArithmeticOp) -> (u16, u16) {
+        let value = self.get_arithmetic_target(target);
+
+        match op {
+            ArithmeticOp::Add => self.registers.a = self.add(value),
+            ArithmeticOp::Adc => self.registers.a = self.adc(value),
+            ArithmeticOp::Sub => self.registers.a = self.sub(value),
+            ArithmeticOp::Sbc => self.registers.a = self.sbc(value),
+            ArithmeticOp::And => self.registers.a = self.and(value),
+            ArithmeticOp::Or => self.registers.a = self.or(value),
+            ArithmeticOp::Xor => self.registers.a = self.xor(value),
+            ArithmeticOp::Cp => {
+                self.cp(value);
+            }
+        }
+
+        let (pc_inc, cycles) = Self::arithmetic_timing(target);
+        self.instruction_result(pc_inc, cycles)
+    }
+
+    fn arithmetic_timing(target: ArithmeticTarget) -> (u16, u16) {
+        match target {
+            ArithmeticTarget::D8 => (2, 8),
+            ArithmeticTarget::HLI => (1, 8),
+            _ => (1, 4),
+        }
+    }
+
+    fn execute_inc_dec(&mut self, target: IncDecTarget, op: IncDecOp) -> (u16, u16) {
+        match target {
+            IncDecTarget::Reg8(reg) => {
+                let value = self.registers.read_8bit(reg);
+                let new_value = match op {
+                    IncDecOp::Inc => self.inc_8bit(value),
+                    IncDecOp::Dec => self.dec_8bit(value),
+                };
+                self.registers.write_8bit(reg, new_value);
+                self.instruction_result(1, 4)
+            }
+            IncDecTarget::Reg16(reg) => {
+                match op {
+                    IncDecOp::Inc => self.inc_16bit(reg),
+                    IncDecOp::Dec => self.dec_16bit(reg),
+                }
+                self.instruction_result(1, 8)
+            }
+            IncDecTarget::HLI => {
+                let address = self.registers.get_hl();
+                let value = self.bus.read_byte(address);
+                let new_value = match op {
+                    IncDecOp::Inc => self.inc_8bit(value),
+                    IncDecOp::Dec => self.dec_8bit(value),
+                };
+                self.bus.write_byte(address, new_value);
+                self.instruction_result(1, 12)
+            }
+        }
+    }
+
+    fn instruction_result(&self, pc_increment: u16, cycles: u16) -> (u16, u16) {
+        (self.registers.pc.wrapping_add(pc_increment), cycles)
+    }
+
+    fn absolute_result(next_pc: u16, cycles: u16) -> (u16, u16) {
+        (next_pc, cycles)
+    }
+
+    fn branch_cycles(taken: bool, taken_cycles: u16, not_taken_cycles: u16) -> u16 {
+        if taken {
+            taken_cycles
+        } else {
+            not_taken_cycles
+        }
+    }
+
+    fn compute_sp_plus_offset(sp: u16, offset: i8) -> (u16, bool, bool) {
+        let result = fh::add_sp_signed(sp, offset);
+        let half_carry = fh::half_carry_add_sp(sp, offset);
+        let carry = fh::carry_add_sp(sp, offset);
+        (result, half_carry, carry)
+    }
+
+    fn prefixed_result_for_target(&self, target: &PrefixTarget, memory_cycles: u16) -> (u16, u16) {
+        match target.to_register8() {
+            Some(_) => self.instruction_result(2, 8),
+            None => self.instruction_result(2, memory_cycles),
         }
     }
 
@@ -516,5 +434,4 @@ impl CPU {
         self.write_prefix_target(target, result);
         self.prefixed_result_for_target(&target, 16)
     }
-
 }
