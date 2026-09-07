@@ -2,18 +2,64 @@ use super::CPU;
 use super::FetchTraceOps;
 use crate::instructions::{LoadByteSource, LoadByteTarget};
 
-pub(crate) trait LoadOps {
-    fn read_byte_source(&mut self, source: LoadByteSource) -> u8;
-    fn write_byte_target(&mut self, target: LoadByteTarget, value: u8);
-    fn get_load_byte_pc_increment(
-        &self,
+impl CPU {
+    /// Execute an 8-bit LD: read `source`, write it to `target`, and return
+    /// (pc_increment, cycles) for the addressing modes involved. Handles all
+    /// LoadByteSource/LoadByteTarget variants including indirect addressing.
+    pub(super) fn execute_load_byte(
+        &mut self,
         target: LoadByteTarget,
         source: LoadByteSource,
-    ) -> u16;
-    fn get_load_byte_cycles(&self, target: LoadByteTarget, source: LoadByteSource) -> u16;
-}
+    ) -> (u16, u16) {
+        let value = self.read_byte_source(source);
+        self.write_byte_target(target, value);
 
-impl LoadOps for CPU {
+        let pc_increment = match (target, source) {
+            (LoadByteTarget::A16I, _) => 3,
+            (LoadByteTarget::A8I, _) => 2,
+
+            (_, LoadByteSource::A16I) => 3,
+            (_, LoadByteSource::A8I) => 2,
+            (_, LoadByteSource::D8) => 2,
+            _ => 1,
+        };
+
+        let base_cycles = match source {
+            LoadByteSource::D8 => 8,
+            LoadByteSource::A16I => 16,
+            LoadByteSource::A8I => 12,
+            LoadByteSource::HLI => 8,
+            LoadByteSource::HLI_INC => 8,
+            LoadByteSource::HLI_DEC => 8,
+            LoadByteSource::BCI => 8,
+            LoadByteSource::DEI => 8,
+            LoadByteSource::CI => 8,
+            LoadByteSource::A => 4,
+            LoadByteSource::B => 4,
+            LoadByteSource::C => 4,
+            LoadByteSource::D => 4,
+            LoadByteSource::E => 4,
+            LoadByteSource::H => 4,
+            LoadByteSource::L => 4,
+        };
+
+        // Additional cost when the target is a memory location (different for
+        // no-immediate, 8-bit immediate, and 16-bit immediate target addressing)
+        let extra_cycles = match target {
+            LoadByteTarget::HLI
+            | LoadByteTarget::HLI_INC
+            | LoadByteTarget::HLI_DEC
+            | LoadByteTarget::BCI
+            | LoadByteTarget::DEI
+            | LoadByteTarget::CI => 4,
+            LoadByteTarget::A8I => 8,
+            LoadByteTarget::A16I => 12,
+            _ => 0,
+        };
+
+        (pc_increment, base_cycles + extra_cycles)
+    }
+
     /// Read a byte from the specified source (register, memory location, or immediate value).
     /// Handles all LoadByteSource variants including indirect addressing modes.
     fn read_byte_source(&mut self, source: LoadByteSource) -> u8 {
@@ -95,60 +141,5 @@ impl LoadOps for CPU {
                 self.bus.write_byte(address, value);
             }
         }
-    }
-
-    /// Calculate how much the PC should advance based on the load source.
-    fn get_load_byte_pc_increment(
-        &self,
-        target: LoadByteTarget,
-        source: LoadByteSource,
-    ) -> u16 {
-        match (target, source) {
-            (LoadByteTarget::A16I, _) => 3,
-            (LoadByteTarget::A8I, _) => 2,
-
-            (_, LoadByteSource::A16I) => 3,
-            (_, LoadByteSource::A8I) => 2,
-            (_, LoadByteSource::D8) => 2,
-            _ => 1,
-        }
-    }
-
-    /// Compute T-cycle cost for LD byte operations based on both target and source.
-    fn get_load_byte_cycles(&self, target: LoadByteTarget, source: LoadByteSource) -> u16 {
-        let base = match source {
-            LoadByteSource::D8 => 8,
-            LoadByteSource::A16I => 16,
-            LoadByteSource::A8I => 12,
-            LoadByteSource::HLI => 8,
-            LoadByteSource::HLI_INC => 8,
-            LoadByteSource::HLI_DEC => 8,
-            LoadByteSource::BCI => 8,
-            LoadByteSource::DEI => 8,
-            LoadByteSource::CI => 8,
-            LoadByteSource::A => 4,
-            LoadByteSource::B => 4,
-            LoadByteSource::C => 4,
-            LoadByteSource::D => 4,
-            LoadByteSource::E => 4,
-            LoadByteSource::H => 4,
-            LoadByteSource::L => 4,
-        };
-
-        // Additional cost when the target is a memory location (different for
-        // no-immediate, 8-bit immediate, and 16-bit immediate target addressing)
-        let extra = match target {
-            LoadByteTarget::HLI
-            | LoadByteTarget::HLI_INC
-            | LoadByteTarget::HLI_DEC
-            | LoadByteTarget::BCI
-            | LoadByteTarget::DEI
-            | LoadByteTarget::CI => 4,
-            LoadByteTarget::A8I => 8,
-            LoadByteTarget::A16I => 12,
-            _ => 0,
-        };
-
-        base + extra
     }
 }

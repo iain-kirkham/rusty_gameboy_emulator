@@ -1,8 +1,6 @@
 use super::CPU;
 use super::HaltState;
-use super::{
-    ArithmeticOps, ControlFlowOps, FetchTraceOps, LoadOps, PrefixOps, StackInterruptOps,
-};
+use super::{ArithmeticOps, ControlFlowOps, FetchTraceOps, PrefixOps, StackInterruptOps};
 use crate::flag_helpers as fh;
 use crate::instructions::{
     ArithmeticTarget, IncDecTarget, Instruction, JumpTest, LoadType, LoadWordSource,
@@ -109,10 +107,7 @@ impl CPU {
 
             Instruction::LD(load_type) => match load_type {
                 LoadType::Byte(target, source) => {
-                    let source_value = self.read_byte_source(source);
-                    self.write_byte_target(target, source_value);
-                    let cycles = self.get_load_byte_cycles(target, source);
-                    let pc_increment = self.get_load_byte_pc_increment(target, source);
+                    let (pc_increment, cycles) = self.execute_load_byte(target, source);
                     self.instruction_result(pc_increment, cycles)
                 }
                 LoadType::Word(target, source) => {

@@ -18,7 +18,6 @@ mod prefix;
 pub(crate) use arithmetic::ArithmeticOps;
 pub(crate) use control_flow::ControlFlowOps;
 pub(crate) use fetch_trace::FetchTraceOps;
-pub(crate) use load::LoadOps;
 pub(crate) use prefix::PrefixOps;
 pub(crate) use stack_interrupts::StackInterruptOps;
 
