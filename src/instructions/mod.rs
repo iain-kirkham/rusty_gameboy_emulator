@@ -12,20 +12,24 @@
 //! - Prefix/Extended instructions (CB-prefixed opcodes)
 
 pub mod arithmetic;
+pub mod arithmetic16;
 pub mod control_flow;
 pub mod decode;
+pub mod incdec;
 #[allow(non_camel_case_types)]
 pub mod load;
+#[allow(non_camel_case_types)]
+pub mod prefix;
 pub mod stack;
-pub mod targets;
 
 // Re-export commonly used types for convenience
 pub use arithmetic::ArithmeticTarget;
 pub use control_flow::JumpTest;
 pub use decode::decode_instruction;
+pub use incdec::IncDecTarget;
 pub use load::{LoadByteSource, LoadByteTarget, LoadType, LoadWordSource, LoadWordTarget};
+pub use prefix::PrefixTarget;
 pub use stack::StackTarget;
-pub use targets::{IncDecTarget, PrefixTarget};
 
 use crate::register::Register16;
 

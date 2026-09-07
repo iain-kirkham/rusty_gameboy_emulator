@@ -1,14 +1,8 @@
 //! Main instruction decoder module.
 //!
 //! This module coordinates the decoding of Game Boy opcodes into Instruction enums.
-//! It delegates to specialized decoder modules for different instruction categories.
-
-mod arithmetic;
-mod arithmetic16;
-mod control_flow;
-mod incdec;
-mod prefix;
-mod stack;
+//! It delegates to each instruction family's own module, where decode logic lives
+//! alongside that family's target/representation vocabulary.
 
 use super::Instruction;
 
@@ -49,7 +43,7 @@ pub fn decode_instruction(byte: u8, prefixed: bool) -> Option<Instruction> {
 /// CB-prefixed instructions are extended opcodes that provide bit manipulation,
 /// rotation, and shift operations.
 pub fn decode_prefixed(byte: u8) -> Option<Instruction> {
-    prefix::decode(byte)
+    super::prefix::decode(byte)
 }
 
 /// Decode non-prefixed instructions
@@ -58,12 +52,12 @@ pub fn decode_prefixed(byte: u8) -> Option<Instruction> {
 /// The order is somewhat arbitrary but generally goes from simpler
 /// to more complex instruction categories.
 fn decode_not_prefixed(byte: u8) -> Option<Instruction> {
-    None.or_else(|| control_flow::decode(byte))
-        .or_else(|| incdec::decode(byte))
-        .or_else(|| arithmetic::decode(byte))
-        .or_else(|| arithmetic16::decode(byte))
+    None.or_else(|| super::control_flow::decode(byte))
+        .or_else(|| super::incdec::decode(byte))
+        .or_else(|| super::arithmetic::decode(byte))
+        .or_else(|| super::arithmetic16::decode(byte))
         .or_else(|| super::load::decode(byte))
-        .or_else(|| stack::decode(byte))
+        .or_else(|| super::stack::decode(byte))
 }
 
 #[cfg(test)]

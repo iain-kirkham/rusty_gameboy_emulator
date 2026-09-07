@@ -1,9 +1,41 @@
-//! CB-prefixed instruction decoder module.
+//! CB-prefixed instructions module.
 //!
-//! This module decodes CB-prefixed instructions for bit operations,
-//! rotations, and shifts on registers and memory.
+//! Defines the target vocabulary for CB-prefixed (bit/rotate/shift)
+//! instructions and decodes opcode bytes into them. Decode-time concerns
+//! and representation live together here since they're both about "what is
+//! this CB-prefixed instruction."
 
-use crate::instructions::{Instruction, PrefixTarget};
+use crate::instructions::Instruction;
+use crate::register::Register8;
+
+#[derive(Debug, Copy, Clone)]
+#[allow(non_camel_case_types)]
+pub enum PrefixTarget {
+    A,
+    B,
+    C,
+    D,
+    E,
+    H,
+    L,
+    HLI, // Memory address pointed to by HL
+}
+
+impl PrefixTarget {
+    /// Convert to Register8 if this is a register target
+    pub fn to_register8(self) -> Option<Register8> {
+        match self {
+            PrefixTarget::A => Some(Register8::A),
+            PrefixTarget::B => Some(Register8::B),
+            PrefixTarget::C => Some(Register8::C),
+            PrefixTarget::D => Some(Register8::D),
+            PrefixTarget::E => Some(Register8::E),
+            PrefixTarget::H => Some(Register8::H),
+            PrefixTarget::L => Some(Register8::L),
+            PrefixTarget::HLI => None,
+        }
+    }
+}
 
 /// Decode CB-prefixed instructions
 /// These are extended instructions for bit operations, rotations, and shifts

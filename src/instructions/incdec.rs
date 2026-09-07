@@ -1,14 +1,26 @@
-//! Increment and decrement instruction decoder module.
+//! Increment/decrement operations module.
 //!
-//! This module decodes increment and decrement instructions that operate
-//! on both 8-bit and 16-bit registers, as well as memory at (HL).
+//! Defines the target vocabulary for INC/DEC instructions and decodes
+//! opcode bytes into them. Decode-time concerns and representation live
+//! together here since they're both about "what is this INC/DEC instruction."
 
-use crate::instructions::{IncDecTarget, Instruction};
-use crate::register::{Register16::*, Register8::*};
+use crate::instructions::Instruction;
+use crate::register::{Register16, Register8};
+
+#[derive(Debug, Copy, Clone)]
+#[allow(non_camel_case_types)]
+pub enum IncDecTarget {
+    Reg8(Register8),
+    Reg16(Register16),
+    HLI, // Memory address pointed to by HL
+}
 
 /// Decode increment and decrement instructions
 /// These operate on both 8-bit and 16-bit registers
 pub fn decode(byte: u8) -> Option<Instruction> {
+    use Register16::*;
+    use Register8::*;
+
     match byte {
         // ===== INC 8-bit =====
         0x04 => Some(Instruction::INC(IncDecTarget::Reg8(B))),
@@ -49,6 +61,7 @@ pub fn decode(byte: u8) -> Option<Instruction> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::register::{Register16::*, Register8::*};
 
     #[test]
     fn test_inc_8bit() {

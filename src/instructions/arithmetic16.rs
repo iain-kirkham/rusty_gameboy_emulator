@@ -1,10 +1,9 @@
-//! 16-bit arithmetic instruction decoder module.
+//! 16-bit arithmetic instructions module.
 //!
-//! This module decodes 16-bit arithmetic instructions including:
-//! - ADD HL, rr (0x09, 0x19, 0x29, 0x39)
-//! - ADD SP, r8 (0xE8)
-//! - LD HL, SP+r8 (0xF8)
-//! - LD SP, HL (0xF9)
+//! Decodes 16-bit arithmetic opcodes. This family has no dedicated target
+//! vocabulary of its own (it reuses `Register16` from `crate::register`),
+//! so unlike the other instruction families there's no separate
+//! representation to merge decode into — this file is decode-only.
 
 use crate::instructions::Instruction;
 use crate::register::Register16;
