@@ -2,6 +2,13 @@
 //!
 //! This module contains the CPU struct and instruction execution logic,
 //! managing registers, memory access, and the fetch-decode-execute cycle.
+//!
+//! Start here: [`CPU::step`] below is this module's interface. It orchestrates
+//! every load-bearing invariant documented in CLAUDE.md (interrupt service
+//! order, the HALT bug, EI's delayed effect) by calling into the sibling
+//! submodules (`execute`, `load`, `stack_interrupts`, etc.). Read `step` first
+//! to understand what a single CPU cycle does before diving into any one
+//! submodule's details.
 
 use crate::instructions::Instruction;
 use crate::memory_bus::MemoryBus;
@@ -77,6 +84,11 @@ impl CPU {
 
 
     /// Execute a single CPU step and return the number of T-states consumed.
+    ///
+    /// This is the CPU module's interface: interrupt service, HALT/HALT-bug
+    /// handling, fetch/decode/execute, and EI's delayed effect are all
+    /// orchestrated here, in this order, per CLAUDE.md's invariants. Callers
+    /// (currently `src/main.rs`) only ever need to call this one method.
     ///
     /// Decodes the instruction at PC, executes it, and updates PC and cycle count.
     /// Returns 0 cycles if the CPU is halted (HALT mode waiting for interrupt).
