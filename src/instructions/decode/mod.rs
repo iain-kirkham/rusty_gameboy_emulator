@@ -7,7 +7,6 @@ mod arithmetic;
 mod arithmetic16;
 mod control_flow;
 mod incdec;
-mod load;
 mod prefix;
 mod stack;
 
@@ -63,7 +62,7 @@ fn decode_not_prefixed(byte: u8) -> Option<Instruction> {
         .or_else(|| incdec::decode(byte))
         .or_else(|| arithmetic::decode(byte))
         .or_else(|| arithmetic16::decode(byte))
-        .or_else(|| load::decode(byte))
+        .or_else(|| super::load::decode(byte))
         .or_else(|| stack::decode(byte))
 }
 
