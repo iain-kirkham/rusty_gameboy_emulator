@@ -6,6 +6,7 @@
 //! for the canonical description of each memory region.
 
 use crate::interrupts::{Interrupt, InterruptController};
+use crate::joypad::{Button, Joypad};
 use crate::ppu;
 use crate::timer::Timer;
 
@@ -53,6 +54,7 @@ const HRAM_START: usize = 0xFF80;
 const HRAM_END: usize = 0xFFFE;
 
 // Specific I/O register addresses
+const JOYPAD_ADDR: usize = 0xFF00; // P1/JOYP register
 const SERIAL_TRANSFER_DATA: usize = 0xFF01; // SB register
 const SERIAL_TRANSFER_CONTROL: usize = 0xFF02; // SC register
 
@@ -68,6 +70,7 @@ pub struct MemoryBus {
     pub memory: [u8; MEM_SIZE],
     pub gpu: ppu::GPU,
     pub timer: Timer,
+    pub joypad: Joypad,
     pub interrupts: InterruptController,
     pub serial_output: Vec<u8>,
 }
@@ -86,11 +89,16 @@ impl MemoryBus {
             memory,
             gpu: ppu::GPU::new(),
             timer: Timer::new(),
+            joypad: Joypad::new(),
             interrupts: InterruptController::new(),
             serial_output: Vec::new(),
         }
     }
 
+    // The joypad register (0xFF00) sits at the exact start of the generic
+    // I/O registers range handled by a later catch-all arm; match order
+    // (not range exclusivity) is what makes this correct.
+    #[allow(clippy::match_overlapping_arm)]
     pub fn read_byte(&self, address: u16) -> u8 {
         let address = address as usize;
         match address {
@@ -105,6 +113,8 @@ impl MemoryBus {
                 self.memory[mirror_address]
             }
             OAM_START..=OAM_END => self.memory[address],
+            // Joypad register (0xFF00) is handled by the joypad module
+            JOYPAD_ADDR => self.joypad.read(),
             SERIAL_TRANSFER_DATA | SERIAL_TRANSFER_CONTROL => self.memory[address],
             // Timer registers (0xFF04-0xFF07) are handled by the timer module
             0xFF04..=0xFF07 => self.timer.read(address as u16),
@@ -120,6 +130,7 @@ impl MemoryBus {
         }
     }
 
+    #[allow(clippy::match_overlapping_arm)]
     pub fn write_byte(&mut self, address: u16, value: u8) {
         let address = address as usize;
         match address {
@@ -131,6 +142,8 @@ impl MemoryBus {
                 self.memory[address - ECHO_RAM_MIRROR_OFFSET] = value;
             }
             OAM_START..=OAM_END => self.memory[address] = value,
+            // Joypad register (0xFF00) is handled by the joypad module
+            JOYPAD_ADDR => self.joypad.write(value),
             SERIAL_TRANSFER_DATA => {
                 // Store the value in the SB hardware register so reads return it
                 self.memory[address] = value;
@@ -226,6 +239,14 @@ impl MemoryBus {
         }
         if events.stat {
             self.interrupts.request_interrupt(Interrupt::LcdStat);
+        }
+    }
+
+    /// Update a joypad button's pressed state, requesting the joypad
+    /// interrupt if this is a new press (0->1 transition).
+    pub fn set_button(&mut self, button: Button, pressed: bool) {
+        if self.joypad.set_button(button, pressed) {
+            self.interrupts.request_interrupt(Interrupt::Joypad);
         }
     }
 

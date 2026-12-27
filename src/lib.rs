@@ -10,6 +10,7 @@ pub mod display;
 pub mod flag_helpers;
 pub mod instructions;
 pub mod interrupts;
+pub mod joypad;
 pub mod memory_bus;
 pub mod ppu;
 pub mod register;
