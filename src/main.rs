@@ -6,7 +6,7 @@
 use rusty_gameboy_emulator::cartridge_header::CartridgeHeader;
 use rusty_gameboy_emulator::cpu::CpuTraceState;
 use rusty_gameboy_emulator::display;
-use rusty_gameboy_emulator::{run, RunObserver};
+use rusty_gameboy_emulator::{run, NoopPacer, RealTimePacer, RunObserver};
 use std::fs;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
@@ -64,19 +64,28 @@ fn main() {
         return;
     }
 
+    // --realtime paces the headless run to real Game Boy speed (~59.7 Hz)
+    // instead of running flat-out. Useful for watching serial output
+    // stream at authentic speed. Default (no flag) runs as fast as
+    // possible, which is what the blargg test-ROM suite wants.
+    let realtime = args.iter().any(|a| a == "--realtime");
+
     // Headless mode (default): run CPU test ROMs with no window, printing
     // serial output and writing a Game Boy Doctor-format trace log.
-    let rom_paths: Vec<String> = args.into_iter().filter(|a| !a.starts_with("--")).collect();
+    let rom_paths: Vec<String> = args
+        .into_iter()
+        .filter(|a| !a.starts_with("--"))
+        .collect();
     let rom_paths = if rom_paths.is_empty() {
         vec![DEFAULT_TEST_ROM.to_string()]
     } else {
         rom_paths
     };
 
-    run_cpu_test_roms(&rom_paths);
+    run_cpu_test_roms(&rom_paths, realtime);
 }
 
-fn run_cpu_test_roms(test_roms: &[String]) {
+fn run_cpu_test_roms(test_roms: &[String], realtime: bool) {
     for rom_path in test_roms {
         println!("==========================================");
         println!("Running test: {}", rom_path);
@@ -113,8 +122,15 @@ fn run_cpu_test_roms(test_roms: &[String]) {
         const MAX_CYCLES: u64 = 900_000_000; // 10 million T-states should be enough
 
         // Run the emulation until max cycles, or until the test ROM reports
-        // a Passed/Failed result over serial.
-        let result = run(rom_data, MAX_CYCLES, &["Passed", "Failed"], &mut observer);
+        // a Passed/Failed result over serial. --realtime paces this to
+        // roughly real Game Boy speed; otherwise it runs flat-out.
+        let result = if realtime {
+            let mut pacer = RealTimePacer::new();
+            run(rom_data, MAX_CYCLES, &["Passed", "Failed"], &mut observer, &mut pacer)
+        } else {
+            let mut pacer = NoopPacer;
+            run(rom_data, MAX_CYCLES, &["Passed", "Failed"], &mut observer, &mut pacer)
+        };
 
         if result.timed_out {
             println!("\n Reached maximum cycle count ({})", MAX_CYCLES);
