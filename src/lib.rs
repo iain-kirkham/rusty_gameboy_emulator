@@ -8,6 +8,7 @@ pub mod cartridge_header;
 pub mod cpu;
 pub mod display;
 pub mod flag_helpers;
+pub mod game_boy;
 pub mod instructions;
 pub mod interrupts;
 pub mod joypad;
@@ -16,7 +17,8 @@ pub mod ppu;
 pub mod register;
 pub mod timer;
 
-use crate::cpu::{CpuTraceState, CPU};
+use crate::cpu::CpuTraceState;
+use crate::game_boy::{GameBoy, CYCLES_PER_FRAME};
 use std::time::{Duration, Instant};
 
 /// Result of running a ROM until it reports pass/fail (or times out).
@@ -36,8 +38,8 @@ pub struct HeadlessRunResult {
 /// they care about (e.g. a doctor-log writer implements only `on_trace`, a
 /// progress printer only `on_step`).
 pub trait RunObserver {
-    /// Called once per CPU step that actually executed an opcode (i.e. when
-    /// [`CPU::last_step_executed_opcode`] is true), with that step's trace.
+    /// Called once per step that actually executed an opcode, with that
+    /// step's trace.
     fn on_trace(&mut self, _trace: &CpuTraceState) {}
 
     /// Called whenever a new chunk of serial output arrives, before it's
@@ -53,9 +55,8 @@ pub trait RunObserver {
 struct NoopObserver;
 impl RunObserver for NoopObserver {}
 
-/// Number of T-cycles in one Game Boy frame (4.194304 MHz / 59.7275 Hz).
+/// Game Boy clock speed in T-cycles per second.
 const CPU_HZ: f64 = 4_194_304.0;
-const CYCLES_PER_FRAME: u64 = 70224;
 
 /// Paces emulation to real time, called once per frame's worth of executed
 /// T-cycles. A no-op implementation runs as fast as possible (for headless
@@ -120,27 +121,21 @@ pub fn run(
     observer: &mut impl RunObserver,
     pacer: &mut impl Pacer,
 ) -> HeadlessRunResult {
-    let mut cpu = CPU::new(rom_data);
+    let mut game_boy = GameBoy::new(rom_data);
     let mut t_cycles_total: u64 = 0;
     let mut cycles_since_frame: u64 = 0;
     let mut serial_output = String::new();
 
     while t_cycles_total < max_t_cycles {
-        let t_cycles = cpu.step() as usize;
+        let step = game_boy.step();
+        let t_cycles = u64::from(step.t_cycles);
 
-        if cpu.last_step_executed_opcode() {
-            if let Some(trace) = cpu.take_last_trace() {
-                observer.on_trace(&trace);
-            }
+        if let Some(trace) = &step.trace {
+            observer.on_trace(trace);
         }
 
-        for _ in 0..t_cycles {
-            cpu.bus.tick_timer();
-            cpu.bus.tick_ppu(1);
-        }
-
-        t_cycles_total = t_cycles_total.wrapping_add(t_cycles as u64);
-        cycles_since_frame += t_cycles as u64;
+        t_cycles_total = t_cycles_total.wrapping_add(t_cycles);
+        cycles_since_frame += t_cycles;
         observer.on_step(t_cycles_total);
 
         if cycles_since_frame >= CYCLES_PER_FRAME {
@@ -148,9 +143,10 @@ pub fn run(
             pacer.on_frame();
         }
 
-        if cpu.bus.has_serial_output() {
-            let chunk = cpu.bus.get_serial_output();
-            cpu.bus.clear_serial_output();
+        let bus = &mut game_boy.cpu.bus;
+        if bus.has_serial_output() {
+            let chunk = bus.get_serial_output();
+            bus.clear_serial_output();
             observer.on_serial_chunk(&chunk);
             serial_output.push_str(&chunk);
 
