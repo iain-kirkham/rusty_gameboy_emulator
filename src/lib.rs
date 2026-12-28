@@ -58,8 +58,8 @@ impl RunObserver for NoopObserver {}
 /// Game Boy clock speed in T-cycles per second.
 const CPU_HZ: f64 = 4_194_304.0;
 
-/// Paces emulation to real time, called once per frame's worth of executed
-/// T-cycles. A no-op implementation runs as fast as possible (for headless
+/// Paces emulation to real time, called each time the Game Boy finishes a
+/// frame. A no-op implementation runs as fast as possible (for headless
 /// test-ROM validation); [`RealTimePacer`] sleeps to match wall-clock frame
 /// timing (for `--display` or `--realtime` runs).
 pub trait Pacer {
@@ -123,30 +123,25 @@ pub fn run(
 ) -> HeadlessRunResult {
     let mut game_boy = GameBoy::new(rom_data);
     let mut t_cycles_total: u64 = 0;
-    let mut cycles_since_frame: u64 = 0;
     let mut serial_output = String::new();
 
     while t_cycles_total < max_t_cycles {
         let step = game_boy.step();
-        let t_cycles = u64::from(step.t_cycles);
 
         if let Some(trace) = &step.trace {
             observer.on_trace(trace);
         }
 
-        t_cycles_total = t_cycles_total.wrapping_add(t_cycles);
-        cycles_since_frame += t_cycles;
+        t_cycles_total += u64::from(step.t_cycles);
         observer.on_step(t_cycles_total);
 
-        if cycles_since_frame >= CYCLES_PER_FRAME {
-            cycles_since_frame -= CYCLES_PER_FRAME;
+        if step.frame_finished {
             pacer.on_frame();
         }
 
-        let bus = &mut game_boy.cpu.bus;
-        if bus.has_serial_output() {
-            let chunk = bus.get_serial_output();
-            bus.clear_serial_output();
+        let serial_bytes = game_boy.take_serial_output();
+        if !serial_bytes.is_empty() {
+            let chunk = String::from_utf8_lossy(&serial_bytes);
             observer.on_serial_chunk(&chunk);
             serial_output.push_str(&chunk);
 

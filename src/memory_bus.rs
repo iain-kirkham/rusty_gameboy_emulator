@@ -72,7 +72,7 @@ pub struct MemoryBus {
     pub timer: Timer,
     pub joypad: Joypad,
     pub interrupts: InterruptController,
-    pub serial_output: Vec<u8>,
+    serial_output: Vec<u8>,
 }
 
 impl MemoryBus {
@@ -202,20 +202,10 @@ impl MemoryBus {
         }
     }
 
-    /// Check if there's serial output available and return it as a string
-    /// This is used by Blargg test ROMs to output test results
-    pub fn get_serial_output(&self) -> String {
-        String::from_utf8_lossy(&self.serial_output).to_string()
-    }
-
-    /// Clear the serial output buffer
-    pub fn clear_serial_output(&mut self) {
-        self.serial_output.clear();
-    }
-
-    /// Check if serial output has content
-    pub fn has_serial_output(&self) -> bool {
-        !self.serial_output.is_empty()
+    /// Take the bytes sent over the serial port since the last call, leaving
+    /// none pending. Blargg test ROMs report their results this way.
+    pub fn take_serial_output(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.serial_output)
     }
 
     /// Tick the timer by one T-cycle and request timer interrupt if needed.

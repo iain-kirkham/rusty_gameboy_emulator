@@ -22,8 +22,7 @@ pub struct StepResult {
 }
 
 pub struct GameBoy {
-    // Only visible to the crate until serial output has its own method here.
-    pub(crate) cpu: CPU,
+    cpu: CPU,
     cycles_since_frame: u64,
 }
 
@@ -62,6 +61,12 @@ impl GameBoy {
             trace: self.cpu.take_last_trace(),
             frame_finished,
         }
+    }
+
+    /// Take the bytes sent over the serial port since the last call, leaving
+    /// none pending.
+    pub fn take_serial_output(&mut self) -> Vec<u8> {
+        self.cpu.bus.take_serial_output()
     }
 }
 
@@ -133,5 +138,22 @@ mod tests {
 
         let woke = (0..10).any(|_| game_boy.step().trace.is_some());
         assert!(woke, "timer interrupt never woke the CPU");
+    }
+
+    #[test]
+    fn serial_output_is_taken_only_once() {
+        // LD A,'H'; LDH (SB),A; LD A,0x81; LDH (SC),A; then the same for 'i'.
+        let mut game_boy = game_boy_with_program(&[
+            0x3E, b'H', 0xE0, 0x01, 0x3E, 0x81, 0xE0, 0x02, //
+            0x3E, b'i', 0xE0, 0x01, 0x3E, 0x81, 0xE0, 0x02,
+        ]);
+        assert!(game_boy.take_serial_output().is_empty());
+
+        for _ in 0..8 {
+            game_boy.step();
+        }
+
+        assert_eq!(game_boy.take_serial_output(), b"Hi");
+        assert!(game_boy.take_serial_output().is_empty());
     }
 }
