@@ -231,8 +231,11 @@ impl MemoryBus {
     /// Tick the PPU by the given number of T-cycles and request V-Blank/LCD
     /// STAT interrupts if the tick crossed either interrupt's trigger edge.
     ///
+    /// Returns `true` if V-Blank began during this tick, i.e. the current
+    /// frame's picture is complete.
+    ///
     /// This must be called once per T-cycle in the emulation loop.
-    pub fn tick_ppu(&mut self, cycles: u16) {
+    pub fn tick_ppu(&mut self, cycles: u16) -> bool {
         let events = self.gpu.tick(cycles);
         if events.vblank {
             self.interrupts.request_interrupt(Interrupt::VBlank);
@@ -240,6 +243,7 @@ impl MemoryBus {
         if events.stat {
             self.interrupts.request_interrupt(Interrupt::LcdStat);
         }
+        events.vblank
     }
 
     /// Update a joypad button's pressed state, requesting the joypad
@@ -280,5 +284,21 @@ mod tests {
         for i in 0..160u16 {
             assert_eq!(bus.read_byte(0xFE00 + i), i as u8);
         }
+    }
+
+    #[test]
+    fn tick_ppu_reports_vblank_once_per_frame() {
+        const CYCLES_PER_LINE: u32 = 456;
+        const CYCLES_PER_FRAME: u32 = CYCLES_PER_LINE * 154;
+        const VBLANK_START: u32 = CYCLES_PER_LINE * 144;
+
+        let mut bus = MemoryBus::new(vec![]);
+        let vblank_ticks: Vec<u32> = (1..=CYCLES_PER_FRAME * 2)
+            .filter(|_| bus.tick_ppu(1))
+            .collect();
+
+        assert_eq!(vblank_ticks, [VBLANK_START, VBLANK_START + CYCLES_PER_FRAME]);
+        // Reporting V-Blank must not replace requesting its interrupt.
+        assert_ne!(bus.read_byte(0xFF0F) & Interrupt::VBlank.bit_mask(), 0);
     }
 }
