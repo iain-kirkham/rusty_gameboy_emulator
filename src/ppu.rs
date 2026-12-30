@@ -37,7 +37,7 @@ fn empty_tile() -> Tile {
 
 pub const SCREEN_WIDTH: usize = 160;
 pub const SCREEN_HEIGHT: usize = 144;
-const FRAMEBUFFER_SIZE: usize = SCREEN_WIDTH * SCREEN_HEIGHT;
+pub const FRAMEBUFFER_SIZE: usize = SCREEN_WIDTH * SCREEN_HEIGHT;
 
 /// Interrupt-relevant events produced by a single `GPU::tick` call.
 ///

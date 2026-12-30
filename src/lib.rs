@@ -112,8 +112,8 @@ impl Pacer for RealTimePacer {
 ///
 /// This is the one run loop shared by the CLI binary (`main.rs`, which
 /// supplies an observer that writes a Game Boy Doctor log and prints
-/// progress) and headless test/tooling callers (via [`run_headless`] and
-/// [`run_headless_realtime`], which supply a no-op observer).
+/// progress) and headless test/tooling callers (via [`run_headless`], which
+/// supplies a no-op observer).
 pub fn run(
     rom_data: Vec<u8>,
     max_t_cycles: u64,
@@ -169,21 +169,4 @@ pub fn run(
 /// go as fast as possible.
 pub fn run_headless(rom_data: Vec<u8>, max_t_cycles: u64, stop_markers: &[&str]) -> HeadlessRunResult {
     run(rom_data, max_t_cycles, stop_markers, &mut NoopObserver, &mut NoopPacer)
-}
-
-/// Run a ROM headlessly but paced to real time (no display, no doctor log,
-/// no progress output). Useful for watching serial output stream at
-/// authentic speed rather than as fast as the host can go.
-pub fn run_headless_realtime(
-    rom_data: Vec<u8>,
-    max_t_cycles: u64,
-    stop_markers: &[&str],
-) -> HeadlessRunResult {
-    run(
-        rom_data,
-        max_t_cycles,
-        stop_markers,
-        &mut NoopObserver,
-        &mut RealTimePacer::new(),
-    )
 }

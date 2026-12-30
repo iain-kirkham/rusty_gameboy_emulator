@@ -56,7 +56,7 @@ impl fmt::Display for MbcKind {
 pub struct CartridgeHeader {
     /// Raw 0x0147 value.
     pub cartridge_type: u8,
-    /// Human readable cartridge type.
+    /// Human-readable cartridge type.
     pub cartridge_type_name: &'static str,
 
     /// Derived MBC family from cartridge type.

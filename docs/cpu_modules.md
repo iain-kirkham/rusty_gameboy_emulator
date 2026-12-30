@@ -1,15 +1,15 @@
 # CPU Module Layout
 
-This project splits CPU internals across focused files under `src/cpu/` while keeping `CPU` behavior unchanged.
+This project splits CPU internals across focused files under `src/cpu/` while keeping `CPU` behavior unchanged. Each file below exposes a `*Ops` trait implemented on `CPU`, re-exported via `pub(crate) use` in `src/cpu/mod.rs` — see [CPU core & step loop](cpu.md) for how they fit into `step()`.
 
-- `src/cpu.rs`: CPU state (`CPU` struct), high-level step orchestration, and public entry points.
-- `src/cpu/execute_impl.rs`: opcode-family execution dispatch and per-family handlers.
-- `src/cpu/control_flow_impl.rs`: immediate reads and branch/call/return address calculations.
-- `src/cpu/stack_interrupt_impl.rs`: stack push/pop helpers and interrupt service flow.
-- `src/cpu/load_impl.rs`: `LD` byte operand reads/writes and byte-load timing/PC increment helpers.
-- `src/cpu/arithmetic_impl.rs`: arithmetic/logic data-path helpers and flag update routines.
-- `src/cpu/fetch_trace_impl.rs`: instruction fetch/decode and debug trace output.
-- `src/cpu/prefix_impl.rs`: CB-prefixed register/(HL) operand access helpers.
+- `src/cpu/mod.rs`: CPU state (`CPU` struct), `step()` orchestration, and the public entry points (`new`, `step`, trace accessors).
+- `src/cpu/execute.rs`: opcode-family execution dispatch (`match` over `Instruction`) and per-family handlers.
+- `src/cpu/control_flow.rs` (`ControlFlowOps`): immediate reads and branch/call/return address calculations.
+- `src/cpu/stack_interrupts.rs` (`StackInterruptOps`): stack push/pop helpers and interrupt service flow.
+- `src/cpu/load.rs` (`LoadOps`): `LD` byte operand reads/writes and byte-load timing/PC increment helpers.
+- `src/cpu/arithmetic.rs` (`ArithmeticOps`): arithmetic/logic data-path helpers and flag update routines.
+- `src/cpu/fetch_trace.rs` (`FetchTraceOps`): instruction fetch/decode and debug trace output.
+- `src/cpu/prefix.rs` (`PrefixOps`): CB-prefixed register/(HL) operand access helpers.
 
 ## Visibility Rule
 

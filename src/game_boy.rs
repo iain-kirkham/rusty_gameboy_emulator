@@ -6,6 +6,8 @@
 //! callers.
 
 use crate::cpu::{CpuTraceState, CPU};
+use crate::joypad::Button;
+use crate::ppu::FRAMEBUFFER_SIZE;
 
 /// Number of T-cycles in one frame: 154 lines of 456 T-cycles each.
 pub(crate) const CYCLES_PER_FRAME: u64 = 70224;
@@ -61,6 +63,23 @@ impl GameBoy {
             trace: self.cpu.take_last_trace(),
             frame_finished,
         }
+    }
+
+    /// Step until the current frame ends. Serial output sent along the way
+    /// stays pending for [`GameBoy::take_serial_output`].
+    pub fn run_frame(&mut self) {
+        while !self.step().frame_finished {}
+    }
+
+    /// Press or release a button. A new press requests the joypad interrupt.
+    pub fn set_button(&mut self, button: Button, pressed: bool) {
+        self.cpu.bus.set_button(button, pressed);
+    }
+
+    /// The current picture: one shade (0-3) per pixel, row by row. Still
+    /// blank, because the PPU does not draw anything yet.
+    pub fn framebuffer(&self) -> &[u8; FRAMEBUFFER_SIZE] {
+        self.cpu.bus.gpu.framebuffer()
     }
 
     /// Take the bytes sent over the serial port since the last call, leaving
@@ -138,6 +157,35 @@ mod tests {
 
         let woke = (0..10).any(|_| game_boy.step().trace.is_some());
         assert!(woke, "timer interrupt never woke the CPU");
+    }
+
+    #[test]
+    fn run_frame_stops_at_the_start_of_vblank() {
+        let mut game_boy = game_boy_with_program(&LOOP_FOREVER);
+        for _ in 0..2 {
+            game_boy.run_frame();
+            assert_eq!(game_boy.cpu.bus.read_byte(0xFF44), 144); // LY
+        }
+    }
+
+    #[test]
+    fn button_press_wakes_a_halted_cpu_and_is_readable() {
+        // HALT; LD A,0x20 (select directions); LDH (P1),A; LDH A,(P1); loop.
+        let mut game_boy = game_boy_with_program(&[
+            HALT, 0x3E, 0x20, 0xE0, 0x00, 0xF0, 0x00, 0x18, 0xFE,
+        ]);
+        game_boy
+            .cpu
+            .bus
+            .write_byte(0xFFFF, Interrupt::Joypad.bit_mask());
+
+        game_boy.run_frame();
+        assert!(game_boy.step().trace.is_none(), "should still be halted");
+
+        game_boy.set_button(Button::Down, true);
+        game_boy.run_frame();
+        // Down is bit 3, and a pressed button reads as 0.
+        assert_eq!(game_boy.cpu.registers.a & 0x0F, 0b0111);
     }
 
     #[test]

@@ -49,7 +49,6 @@ pub struct CPU {
     halt_state: HaltState,
     pub interrupts_enabled: bool,
     ei_pending: bool,
-    last_step_executed_opcode: bool,
     last_trace: Option<CpuTraceState>,
 }
 
@@ -77,7 +76,6 @@ impl CPU {
             halt_state: HaltState::Running,
             interrupts_enabled: false,
             ei_pending: false,
-            last_step_executed_opcode: false,
             last_trace: None,
         }
     }
@@ -88,10 +86,10 @@ impl CPU {
     /// This is the CPU module's interface: interrupt service, HALT/HALT-bug
     /// handling, fetch/decode/execute, and EI's delayed effect are all
     /// orchestrated here, in this order, per CLAUDE.md's invariants. Callers
-    /// (currently `src/main.rs`) only ever need to call this one method.
+    /// (currently `GameBoy::step`) only ever need to call this one method.
     ///
     /// Decodes the instruction at PC, executes it, and updates PC and cycle count.
-    /// Returns 0 cycles if the CPU is halted (HALT mode waiting for interrupt).
+    /// Returns 4 cycles if the CPU is halted, so time still passes for the hardware.
     ///
     /// # HALT Behavior
     /// When a HALT instruction is encountered, the CPU enters `HaltState::Halted`.
@@ -101,7 +99,6 @@ impl CPU {
     /// # Unknown Instructions
     /// Panics on unknown opcodes to make missing implementations obvious during development.
     pub fn step(&mut self) -> u16 {
-        self.last_step_executed_opcode = false;
         self.last_trace = None;
         if let Some(cycles) = self.process_pre_instruction_state() {
             return cycles;
@@ -133,7 +130,6 @@ impl CPU {
 
         self.apply_halt_bug_if_needed();
         let cycles = self.execute_and_advance_pc(instruction);
-        self.last_step_executed_opcode = true;
         self.commit_ei_if_pending();
 
         cycles
@@ -181,11 +177,8 @@ impl CPU {
         }
     }
 
-    /// Returns whether the last executed step was an actual opcode (as opposed to a NOP during HALT).
-    pub fn last_step_executed_opcode(&self) -> bool {
-        self.last_step_executed_opcode
-    }
-
+    /// Take the trace of the last step. `None` if that step ran no opcode,
+    /// because the CPU was halted or servicing an interrupt.
     pub fn take_last_trace(&mut self) -> Option<CpuTraceState> {
         self.last_trace.take()
     }
